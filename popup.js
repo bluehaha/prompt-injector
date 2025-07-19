@@ -1,0 +1,123 @@
+class PromptManager {
+    constructor() {
+        this.prompts = [];
+        this.init();
+    }
+
+    async init() {
+        await this.loadPrompts();
+        this.setupEventListeners();
+        this.renderPrompts();
+    }
+
+    async loadPrompts() {
+        try {
+            const result = await browser.storage.local.get(['prompts']);
+            this.prompts = result.prompts || [];
+        } catch (error) {
+            console.error('Error loading prompts:', error);
+            this.prompts = [];
+        }
+    }
+
+    async savePrompts() {
+        try {
+            await browser.storage.local.set({ prompts: this.prompts });
+        } catch (error) {
+            console.error('Error saving prompts:', error);
+        }
+    }
+
+    setupEventListeners() {
+        const saveButton = document.getElementById('saveButton');
+        const promptInput = document.getElementById('promptInput');
+
+        saveButton.addEventListener('click', () => this.savePrompt());
+        promptInput.addEventListener('keydown', (e) => {
+            if (e.ctrlKey && e.key === 'Enter') {
+                this.savePrompt();
+            }
+        });
+    }
+
+    async savePrompt() {
+        const promptInput = document.getElementById('promptInput');
+        const promptText = promptInput.value.trim();
+        
+        if (!promptText) {
+            alert('Please enter a prompt');
+            return;
+        }
+
+        const newPrompt = {
+            id: Date.now().toString(),
+            text: promptText,
+            enabled: false,
+            createdAt: new Date().toISOString()
+        };
+
+        this.prompts.push(newPrompt);
+        await this.savePrompts();
+        promptInput.value = '';
+        this.renderPrompts();
+    }
+
+    async deletePrompt(id) {
+        this.prompts = this.prompts.filter(prompt => prompt.id !== id);
+        await this.savePrompts();
+        this.renderPrompts();
+    }
+
+    async togglePrompt(id) {
+        const prompt = this.prompts.find(p => p.id === id);
+        if (prompt) {
+            prompt.enabled = !prompt.enabled;
+            await this.savePrompts();
+        }
+    }
+
+    renderPrompts() {
+        const promptList = document.getElementById('promptList');
+        
+        if (this.prompts.length === 0) {
+            promptList.innerHTML = '<div class="no-prompts">No saved prompts yet</div>';
+            return;
+        }
+
+        promptList.innerHTML = this.prompts.map(prompt => `
+            <div class="prompt-item">
+                <input type="checkbox" class="prompt-checkbox" 
+                       ${prompt.enabled ? 'checked' : ''} 
+                       data-id="${prompt.id}">
+                <div class="prompt-content">${this.escapeHtml(prompt.text)}</div>
+                <div class="prompt-actions">
+                    <button class="delete-button" data-id="${prompt.id}">Delete</button>
+                </div>
+            </div>
+        `).join('');
+
+        promptList.addEventListener('change', (e) => {
+            if (e.target.classList.contains('prompt-checkbox')) {
+                this.togglePrompt(e.target.dataset.id);
+            }
+        });
+
+        promptList.addEventListener('click', (e) => {
+            if (e.target.classList.contains('delete-button')) {
+                if (confirm('Are you sure you want to delete this prompt?')) {
+                    this.deletePrompt(e.target.dataset.id);
+                }
+            }
+        });
+    }
+
+    escapeHtml(text) {
+        const div = document.createElement('div');
+        div.textContent = text;
+        return div.innerHTML;
+    }
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+    new PromptManager();
+});

@@ -1,0 +1,25 @@
+{
+  "manifest_version": 2,
+  "name": "ChatGPT Prompt Helper",
+  "version": "1.0",
+  "description": "Save and reuse prompts for ChatGPT with automatic insertion",
+
+  "permissions": [
+    "storage",
+    "activeTab",
+    "https://chat.openai.com/*"
+  ],
+
+  "browser_action": {
+    "default_popup": "popup.html",
+    "default_title": "ChatGPT Prompt Helper"
+  },
+
+  "content_scripts": [
+    {
+      "matches": ["https://chatgpt.com/*"],
+      "js": ["content.js"],
+      "run_at": "document_end"
+    }
+  ]
+}
