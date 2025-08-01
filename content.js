@@ -1,6 +1,10 @@
 class ChatGPTPromptInjector {
     constructor() {
         this.prompts = [];
+        this.conversationState = {
+            isFirstInput: true,
+            conversationId: null
+        };
         this.init();
     }
 
@@ -9,12 +13,13 @@ class ChatGPTPromptInjector {
         await this.loadPrompts();
         this.waitForDOMAndObserve();
         this.setupStorageListener();
+        this.detectConversationChanges();
         console.log('ChatGPT Prompt Helper: Initialization complete');
     }
 
     waitForDOMAndObserve() {
         this.attachedTextareas = new Set();
-        
+
         const observer = new MutationObserver((mutations) => {
             const textarea = this.findTextareaAlternatives();
             if (textarea && !this.attachedTextareas.has(textarea)) {
@@ -22,7 +27,7 @@ class ChatGPTPromptInjector {
                 this.attachToTextarea(textarea);
                 this.attachedTextareas.add(textarea);
             }
-            
+
             this.attachedTextareas.forEach(element => {
                 if (!document.contains(element)) {
                     console.log('ChatGPT Prompt Helper: Textarea removed from DOM, cleaning up...');
@@ -58,6 +63,36 @@ class ChatGPTPromptInjector {
         });
     }
 
+    detectConversationChanges() {
+        const currentUrl = window.location.href;
+        const urlParts = currentUrl.split('/');
+        const currentConversationId = urlParts[urlParts.length - 1];
+
+        if (this.conversationState.conversationId !== currentConversationId) {
+            this.conversationState.conversationId = currentConversationId;
+            this.conversationState.isFirstInput = true;
+            console.log('ChatGPT Prompt Helper: New conversation detected, resetting state');
+        }
+
+        // Monitor URL changes for conversation switches
+        const originalPushState = history.pushState;
+        const originalReplaceState = history.replaceState;
+
+        history.pushState = (...args) => {
+            originalPushState.apply(history, args);
+            setTimeout(() => this.detectConversationChanges(), 100);
+        };
+
+        history.replaceState = (...args) => {
+            originalReplaceState.apply(history, args);
+            setTimeout(() => this.detectConversationChanges(), 100);
+        };
+
+        window.addEventListener('popstate', () => {
+            setTimeout(() => this.detectConversationChanges(), 100);
+        });
+    }
+
 
     attachToTextarea(textarea) {
         console.log('ChatGPT Prompt Helper: Attached to textarea', textarea);
@@ -67,63 +102,64 @@ class ChatGPTPromptInjector {
             this.checkAndInjectPrompts(textarea);
         };
 
+        const keydownHandler = (e) => {
+            if (e.key === 'Enter' && !e.shiftKey) {
+                // User is submitting input, mark as no longer first input
+                setTimeout(() => {
+                    this.conversationState.isFirstInput = false;
+                    console.log('ChatGPT Prompt Helper: Input submitted, marking as not first input');
+                }, 100);
+            }
+        };
+
         textarea.addEventListener('focus', focusHandler);
-        
+        textarea.addEventListener('keydown', keydownHandler);
+
         textarea.promptHelperCleanup = () => {
+            console.log('trigger cleanup for textarea', textarea);
             textarea.removeEventListener('focus', focusHandler);
+            textarea.removeEventListener('keydown', keydownHandler);
         };
     }
 
     checkAndInjectPrompts(textarea) {
-        if (textarea.id === 'prompt-textarea') {
-            const pElement = textarea.querySelector('p');
-            if (pElement) {
-                const existingText = pElement.textContent || '';
-                if (existingText.trim() === '' || pElement.classList.contains('placeholder')) {
-                    this.injectEnabledPrompts(textarea);
-                }
-            }
-        } else {
-            const existingValue = textarea.value || '';
-            if (existingValue.trim() === '') {
+        const pElement = textarea.querySelector('p');
+        if (pElement) {
+            const existingText = pElement.textContent || '';
+            if (existingText.trim() === '' || pElement.classList.contains('placeholder')) {
                 this.injectEnabledPrompts(textarea);
             }
         }
     }
 
     injectEnabledPrompts(textarea) {
-        const enabledPrompts = this.prompts.filter(prompt => prompt.enabled);
-        console.log('ChatGPT Prompt Helper: Enabled prompts:', enabledPrompts);
+        const relevantPrompts = this.prompts.filter(prompt => {
+            if (prompt.injectionMode === 'none') return false;
+            if (prompt.injectionMode === 'first' && this.conversationState.isFirstInput) return true;
+            if (prompt.injectionMode === 'subsequent' && !this.conversationState.isFirstInput) return true;
+            return false;
+        });
 
-        if (enabledPrompts.length === 0) {
-            console.log('ChatGPT Prompt Helper: No enabled prompts found');
+        console.log('ChatGPT Prompt Helper: Relevant prompts:', relevantPrompts);
+        console.log('ChatGPT Prompt Helper: Is first input:', this.conversationState.isFirstInput);
+
+        if (relevantPrompts.length === 0) {
+            console.log('ChatGPT Prompt Helper: No relevant prompts found for current state');
             return;
         }
 
-        const promptTexts = enabledPrompts.map(prompt => prompt.text);
+        const promptTexts = relevantPrompts.map(prompt => prompt.text);
         const combinedPrompts = promptTexts.join('\n\n');
 
-        if (textarea.id === 'prompt-textarea') {
-            const pElement = textarea.querySelector('p');
-            if (pElement) {
-                pElement.innerHTML = combinedPrompts;
-                pElement.classList.remove('placeholder');
-                
-                textarea.dispatchEvent(new Event('input', { bubbles: true }));
-                
-                setTimeout(() => {
-                    this.setCursorToEnd(pElement);
-                }, 10);
-            }
-        } else {
-            textarea.value = combinedPrompts;
+        const pElement = textarea.querySelector('p');
+        if (pElement) {
+            pElement.innerHTML = combinedPrompts.replace(/\n/g, '<br>');
+            pElement.classList.remove('placeholder');
+
             textarea.dispatchEvent(new Event('input', { bubbles: true }));
-            textarea.style.height = 'auto';
-            textarea.style.height = textarea.scrollHeight + 'px';
-            
+
             setTimeout(() => {
-                textarea.selectionStart = textarea.selectionEnd = textarea.value.length;
-                textarea.focus();
+                this.setCursorToEnd(pElement);
             }, 10);
         }
     }
@@ -131,12 +167,6 @@ class ChatGPTPromptInjector {
     findTextareaAlternatives() {
         const selectors = [
             '#prompt-textarea',
-            'div[contenteditable="true"].ProseMirror',
-            'textarea[data-id="root"]',
-            'textarea[placeholder*="message"]',
-            'textarea[placeholder*="Message"]',
-            'div[contenteditable="true"]',
-            'textarea:not([readonly]):not([disabled])'
         ];
 
         for (const selector of selectors) {
@@ -160,12 +190,12 @@ class ChatGPTPromptInjector {
     setCursorToEnd(element) {
         const range = document.createRange();
         const sel = window.getSelection();
-        
+
         range.selectNodeContents(element);
         range.collapse(false);
         sel.removeAllRanges();
         sel.addRange(range);
-        
+
         element.focus();
     }
 }

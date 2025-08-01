@@ -70,9 +70,15 @@ h2 {
     gap: 8px;
 }
 
-.prompt-checkbox {
+.injection-mode-select {
     margin-top: 2px;
     flex-shrink: 0;
+    padding: 2px 4px;
+    border: 1px solid #ddd;
+    border-radius: 3px;
+    font-size: 12px;
+    background: white;
+    min-width: 80px;
 }
 
 .prompt-content {

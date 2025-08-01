@@ -14,6 +14,20 @@ class PromptManager {
         try {
             const result = await browser.storage.local.get(['prompts']);
             this.prompts = result.prompts || [];
+            
+            // Migrate old format to new format
+            let needsMigration = false;
+            this.prompts.forEach(prompt => {
+                if (prompt.enabled !== undefined && prompt.injectionMode === undefined) {
+                    prompt.injectionMode = prompt.enabled ? 'first' : 'none';
+                    delete prompt.enabled;
+                    needsMigration = true;
+                }
+            });
+            
+            if (needsMigration) {
+                await this.savePrompts();
+            }
         } catch (error) {
             console.error('Error loading prompts:', error);
             this.prompts = [];
@@ -52,7 +66,7 @@ class PromptManager {
         const newPrompt = {
             id: Date.now().toString(),
             text: promptText,
-            enabled: false,
+            injectionMode: 'none', // 'none', 'first', 'subsequent'
             createdAt: new Date().toISOString()
         };
 
@@ -68,10 +82,10 @@ class PromptManager {
         this.renderPrompts();
     }
 
-    async togglePrompt(id) {
+    async updatePromptMode(id, mode) {
         const prompt = this.prompts.find(p => p.id === id);
         if (prompt) {
-            prompt.enabled = !prompt.enabled;
+            prompt.injectionMode = mode;
             await this.savePrompts();
         }
     }
@@ -86,10 +100,12 @@ class PromptManager {
 
         promptList.innerHTML = this.prompts.map(prompt => `
             <div class="prompt-item">
-                <input type="checkbox" class="prompt-checkbox" 
-                       ${prompt.enabled ? 'checked' : ''} 
-                       data-id="${prompt.id}">
-                <div class="prompt-content">${this.escapeHtml(prompt.text)}</div>
+                <select class="injection-mode-select" data-id="${prompt.id}">
+                    <option value="none" ${prompt.injectionMode === 'none' ? 'selected' : ''}>不注入</option>
+                    <option value="first" ${prompt.injectionMode === 'first' ? 'selected' : ''}>首次注入</option>
+                    <option value="subsequent" ${prompt.injectionMode === 'subsequent' ? 'selected' : ''}>後需注入</option>
+                </select>
+                <div class="prompt-content">${this.escapeHtml(prompt.text).replace(/\n/g, '<br>')}</div>
                 <div class="prompt-actions">
                     <button class="delete-button" data-id="${prompt.id}">Delete</button>
                 </div>
@@ -97,8 +113,8 @@ class PromptManager {
         `).join('');
 
         promptList.addEventListener('change', (e) => {
-            if (e.target.classList.contains('prompt-checkbox')) {
-                this.togglePrompt(e.target.dataset.id);
+            if (e.target.classList.contains('injection-mode-select')) {
+                this.updatePromptMode(e.target.dataset.id, e.target.value);
             }
         });
 
