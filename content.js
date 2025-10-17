@@ -137,6 +137,7 @@ class ChatGPTPromptInjector {
             if (prompt.injectionMode === 'none') return false;
             if (prompt.injectionMode === 'first' && this.conversationState.isFirstInput) return true;
             if (prompt.injectionMode === 'subsequent' && !this.conversationState.isFirstInput) return true;
+            if (prompt.injectionMode === 'always') return true;
             return false;
         });
 

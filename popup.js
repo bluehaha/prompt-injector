@@ -66,7 +66,7 @@ class PromptManager {
         const newPrompt = {
             id: Date.now().toString(),
             text: promptText,
-            injectionMode: 'none', // 'none', 'first', 'subsequent'
+            injectionMode: 'none', // 'none', 'first', 'subsequent', 'always'
             createdAt: new Date().toISOString()
         };
 
@@ -104,6 +104,7 @@ class PromptManager {
                     <option value="none" ${prompt.injectionMode === 'none' ? 'selected' : ''}>不注入</option>
                     <option value="first" ${prompt.injectionMode === 'first' ? 'selected' : ''}>首次注入</option>
                     <option value="subsequent" ${prompt.injectionMode === 'subsequent' ? 'selected' : ''}>後需注入</option>
+                    <option value="always" ${prompt.injectionMode === 'always' ? 'selected' : ''}>永久注入</option>
                 </select>
                 <div class="prompt-content">${this.escapeHtml(prompt.text).replace(/\n/g, '<br>')}</div>
                 <div class="prompt-actions">
