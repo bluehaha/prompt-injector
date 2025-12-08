@@ -13,7 +13,6 @@ class ChatGPTPromptInjector {
         await this.loadPrompts();
         this.waitForDOMAndObserve();
         this.setupStorageListener();
-        this.detectConversationChanges();
         console.log('ChatGPT Prompt Helper: Initialization complete');
     }
 
@@ -60,36 +59,6 @@ class ChatGPTPromptInjector {
             if (namespace === 'local' && changes.prompts) {
                 this.prompts = changes.prompts.newValue || [];
             }
-        });
-    }
-
-    detectConversationChanges() {
-        const currentUrl = window.location.href;
-        const urlParts = currentUrl.split('/');
-        const currentConversationId = urlParts[urlParts.length - 1];
-
-        if (this.conversationState.conversationId !== currentConversationId) {
-            this.conversationState.conversationId = currentConversationId;
-            this.conversationState.isFirstInput = true;
-            console.log('ChatGPT Prompt Helper: New conversation detected, resetting state');
-        }
-
-        // Monitor URL changes for conversation switches
-        const originalPushState = history.pushState;
-        const originalReplaceState = history.replaceState;
-
-        history.pushState = (...args) => {
-            originalPushState.apply(history, args);
-            setTimeout(() => this.detectConversationChanges(), 100);
-        };
-
-        history.replaceState = (...args) => {
-            originalReplaceState.apply(history, args);
-            setTimeout(() => this.detectConversationChanges(), 100);
-        };
-
-        window.addEventListener('popstate', () => {
-            setTimeout(() => this.detectConversationChanges(), 100);
         });
     }
 
