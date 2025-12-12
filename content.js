@@ -19,7 +19,7 @@ class ChatGPTPromptInjector {
     waitForDOMAndObserve() {
         this.attachedTextareas = new Set();
 
-        const observer = new MutationObserver((mutations) => {
+        const observer = new MutationObserver(() => {
             const textarea = this.findTextareaAlternatives();
             if (textarea && !this.attachedTextareas.has(textarea)) {
                 console.log('ChatGPT Prompt Helper: Found new textarea, attaching...');
@@ -30,6 +30,9 @@ class ChatGPTPromptInjector {
             this.attachedTextareas.forEach(element => {
                 if (!document.contains(element)) {
                     console.log('ChatGPT Prompt Helper: Textarea removed from DOM, cleaning up...');
+                    if (element.promptHelperCleanup) {
+                        element.promptHelperCleanup();
+                    }
                     this.attachedTextareas.delete(element);
                 }
             });
@@ -135,18 +138,11 @@ class ChatGPTPromptInjector {
     }
 
     findTextareaAlternatives() {
-        const selectors = [
-            '#prompt-textarea',
-        ];
+        const element = document.querySelector('#prompt-textarea');
 
-        for (const selector of selectors) {
-            const element = document.querySelector(selector);
-            if (element && this.isVisibleTextInput(element)) {
-                return element;
-            }
-        }
-
-        return null;
+        return element && this.isVisibleTextInput(element)
+            ? element
+            : null;
     }
 
     isVisibleTextInput(element) {

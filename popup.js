@@ -14,20 +14,6 @@ class PromptManager {
         try {
             const result = await browser.storage.local.get(['prompts']);
             this.prompts = result.prompts || [];
-            
-            // Migrate old format to new format
-            let needsMigration = false;
-            this.prompts.forEach(prompt => {
-                if (prompt.enabled !== undefined && prompt.injectionMode === undefined) {
-                    prompt.injectionMode = prompt.enabled ? 'first' : 'none';
-                    delete prompt.enabled;
-                    needsMigration = true;
-                }
-            });
-            
-            if (needsMigration) {
-                await this.savePrompts();
-            }
         } catch (error) {
             console.error('Error loading prompts:', error);
             this.prompts = [];
@@ -57,7 +43,7 @@ class PromptManager {
     async savePrompt() {
         const promptInput = document.getElementById('promptInput');
         const promptText = promptInput.value.trim();
-        
+
         if (!promptText) {
             alert('Please enter a prompt');
             return;
@@ -92,7 +78,7 @@ class PromptManager {
 
     renderPrompts() {
         const promptList = document.getElementById('promptList');
-        
+
         if (this.prompts.length === 0) {
             promptList.innerHTML = '<div class="no-prompts">No saved prompts yet</div>';
             return;
