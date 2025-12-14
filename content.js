@@ -5,7 +5,21 @@ class ChatGPTPromptInjector {
             isFirstInput: true,
             conversationId: null
         };
+        this.attachedTextareas = new Set();
+        this.cachedRelevantPrompts = { first: [], subsequent: [], always: [] };
         this.init();
+    }
+
+    debounce(func, wait) {
+        let timeout;
+        return function executedFunction(...args) {
+            const later = () => {
+                clearTimeout(timeout);
+                func.apply(this, args);
+            };
+            clearTimeout(timeout);
+            timeout = setTimeout(later, wait);
+        };
     }
 
     async init() {
@@ -17,9 +31,7 @@ class ChatGPTPromptInjector {
     }
 
     waitForDOMAndObserve() {
-        this.attachedTextareas = new Set();
-
-        const observer = new MutationObserver(() => {
+        const debouncedCheck = this.debounce(() => {
             const textarea = this.findTextareaAlternatives();
             if (textarea && !this.attachedTextareas.has(textarea)) {
                 console.log('ChatGPT Prompt Helper: Found new textarea, attaching...');
@@ -36,9 +48,13 @@ class ChatGPTPromptInjector {
                     this.attachedTextareas.delete(element);
                 }
             });
-        });
+        }, 250);
 
-        observer.observe(document.body, {
+        const observer = new MutationObserver(debouncedCheck);
+
+        // Observe more specific container if possible
+        const chatContainer = document.querySelector('#__next') || document.body;
+        observer.observe(chatContainer, {
             childList: true,
             subtree: true
         });
@@ -50,6 +66,7 @@ class ChatGPTPromptInjector {
         try {
             const result = await browser.storage.local.get(['prompts']);
             this.prompts = result.prompts || [];
+            this.updateCachedPrompts();
             console.log(this.prompts);
         } catch (error) {
             console.error('Error loading prompts:', error);
@@ -57,10 +74,23 @@ class ChatGPTPromptInjector {
         }
     }
 
+    updateCachedPrompts() {
+        this.cachedRelevantPrompts = {
+            first: this.prompts.filter(p => p.injectionMode === 'first'),
+            subsequent: this.prompts.filter(p => p.injectionMode === 'subsequent'),
+            always: this.prompts.filter(p => p.injectionMode === 'always')
+        };
+    }
+
     setupStorageListener() {
         browser.storage.onChanged.addListener((changes, namespace) => {
-            if (namespace === 'local' && changes.prompts) {
-                this.prompts = changes.prompts.newValue || [];
+            try {
+                if (namespace === 'local' && changes.prompts) {
+                    this.prompts = changes.prompts.newValue || [];
+                    this.updateCachedPrompts();
+                }
+            } catch (error) {
+                console.error('Error handling storage change:', error);
             }
         });
     }
@@ -105,13 +135,12 @@ class ChatGPTPromptInjector {
     }
 
     injectEnabledPrompts(textarea) {
-        const relevantPrompts = this.prompts.filter(prompt => {
-            if (prompt.injectionMode === 'none') return false;
-            if (prompt.injectionMode === 'first' && this.conversationState.isFirstInput) return true;
-            if (prompt.injectionMode === 'subsequent' && !this.conversationState.isFirstInput) return true;
-            if (prompt.injectionMode === 'always') return true;
-            return false;
-        });
+        const relevantPrompts = [
+            ...this.cachedRelevantPrompts.always,
+            ...(this.conversationState.isFirstInput
+                ? this.cachedRelevantPrompts.first
+                : this.cachedRelevantPrompts.subsequent)
+        ];
 
         console.log('ChatGPT Prompt Helper: Relevant prompts:', relevantPrompts);
         console.log('ChatGPT Prompt Helper: Is first input:', this.conversationState.isFirstInput);
@@ -126,14 +155,14 @@ class ChatGPTPromptInjector {
 
         const pElement = textarea.querySelector('p');
         if (pElement) {
-            pElement.innerHTML = combinedPrompts.replace(/\n/g, '<br>');
+            pElement.textContent = combinedPrompts;
             pElement.classList.remove('placeholder');
 
             textarea.dispatchEvent(new Event('input', { bubbles: true }));
 
-            setTimeout(() => {
+            requestAnimationFrame(() => {
                 this.setCursorToEnd(pElement);
-            }, 10);
+            });
         }
     }
 

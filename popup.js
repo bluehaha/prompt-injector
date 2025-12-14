@@ -31,11 +31,37 @@ class PromptManager {
     setupEventListeners() {
         const saveButton = document.getElementById('saveButton');
         const promptInput = document.getElementById('promptInput');
+        const promptList = document.getElementById('promptList');
 
         saveButton.addEventListener('click', () => this.savePrompt());
         promptInput.addEventListener('keydown', (e) => {
             if (e.ctrlKey && e.key === 'Enter') {
                 this.savePrompt();
+            }
+        });
+
+        // Set up delegated event listeners once
+        promptList.addEventListener('change', async (e) => {
+            if (e.target.classList.contains('injection-mode-select')) {
+                try {
+                    await this.updatePromptMode(e.target.dataset.id, e.target.value);
+                } catch (error) {
+                    console.error('Failed to update prompt mode:', error);
+                    alert('Failed to update prompt mode');
+                }
+            }
+        });
+
+        promptList.addEventListener('click', async (e) => {
+            if (e.target.classList.contains('delete-button')) {
+                if (confirm('Are you sure you want to delete this prompt?')) {
+                    try {
+                        await this.deletePrompt(e.target.dataset.id);
+                    } catch (error) {
+                        console.error('Failed to delete prompt:', error);
+                        alert('Failed to delete prompt');
+                    }
+                }
             }
         });
     }
@@ -44,13 +70,26 @@ class PromptManager {
         const promptInput = document.getElementById('promptInput');
         const promptText = promptInput.value.trim();
 
+        const MAX_PROMPT_LENGTH = 10000;
+        const MAX_PROMPTS = 100;
+
         if (!promptText) {
             alert('Please enter a prompt');
             return;
         }
 
+        if (promptText.length > MAX_PROMPT_LENGTH) {
+            alert(`Prompt too long (max ${MAX_PROMPT_LENGTH} characters)`);
+            return;
+        }
+
+        if (this.prompts.length >= MAX_PROMPTS) {
+            alert(`Maximum ${MAX_PROMPTS} prompts reached`);
+            return;
+        }
+
         const newPrompt = {
-            id: Date.now().toString(),
+            id: crypto.randomUUID(),
             text: promptText,
             injectionMode: 'none', // 'none', 'first', 'subsequent', 'always'
             createdAt: new Date().toISOString()
@@ -98,26 +137,17 @@ class PromptManager {
                 </div>
             </div>
         `).join('');
-
-        promptList.addEventListener('change', (e) => {
-            if (e.target.classList.contains('injection-mode-select')) {
-                this.updatePromptMode(e.target.dataset.id, e.target.value);
-            }
-        });
-
-        promptList.addEventListener('click', (e) => {
-            if (e.target.classList.contains('delete-button')) {
-                if (confirm('Are you sure you want to delete this prompt?')) {
-                    this.deletePrompt(e.target.dataset.id);
-                }
-            }
-        });
     }
 
     escapeHtml(text) {
-        const div = document.createElement('div');
-        div.textContent = text;
-        return div.innerHTML;
+        const escapeMap = {
+            '&': '&amp;',
+            '<': '&lt;',
+            '>': '&gt;',
+            '"': '&quot;',
+            "'": '&#39;'
+        };
+        return text.replace(/[&<>"']/g, char => escapeMap[char]);
     }
 }
 

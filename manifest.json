@@ -7,7 +7,7 @@
   "permissions": [
     "storage",
     "activeTab",
-    "https://chat.openai.com/*"
+    "https://openai.com/*"
   ],
 
   "browser_action": {
