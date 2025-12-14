@@ -10,56 +10,66 @@ class ChatGPTPromptInjector {
         this.init();
     }
 
-    debounce(func, wait) {
-        let timeout;
-        return function executedFunction(...args) {
-            const later = () => {
-                clearTimeout(timeout);
-                func.apply(this, args);
-            };
-            clearTimeout(timeout);
-            timeout = setTimeout(later, wait);
-        };
-    }
-
     async init() {
         console.log('ChatGPT Prompt Helper: Initializing...');
         await this.loadPrompts();
-        this.waitForDOMAndObserve();
+        await this.attachTextareaListener();
+        await this.setupNewChatListener();
         this.setupStorageListener();
         console.log('ChatGPT Prompt Helper: Initialization complete');
     }
 
-    waitForDOMAndObserve() {
-        const debouncedCheck = this.debounce(() => {
-            const textarea = this.findTextareaAlternatives();
-            if (textarea && !this.attachedTextareas.has(textarea)) {
-                console.log('ChatGPT Prompt Helper: Found new textarea, attaching...');
-                this.attachToTextarea(textarea);
-                this.attachedTextareas.add(textarea);
+    async waitForElement(selector, maxAttempts = 5, interval = 250) {
+        for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+            const element = document.querySelector(selector);
+            if (element) {
+                console.log(`ChatGPT Prompt Helper: Found element "${selector}"`);
+                return element;
             }
+            if (attempt < maxAttempts) {
+                await new Promise(resolve => setTimeout(resolve, interval));
+            }
+        }
+        console.error(`ChatGPT Prompt Helper: Failed to find element "${selector}" after ${maxAttempts} attempts`);
+        return null;
+    }
 
-            this.attachedTextareas.forEach(element => {
-                if (!document.contains(element)) {
-                    console.log('ChatGPT Prompt Helper: Textarea removed from DOM, cleaning up...');
-                    if (element.promptHelperCleanup) {
-                        element.promptHelperCleanup();
-                    }
-                    this.attachedTextareas.delete(element);
+    async attachTextareaListener() {
+        let textarea = await this.waitForElement('#prompt-textarea');
+
+        if (!textarea) {
+            console.error('ChatGPT Prompt Helper: ERROR - #prompt-textarea element not found after multiple attempts');
+            return;
+        }
+
+        if (this.isVisibleTextInput(textarea) && !this.attachedTextareas.has(textarea)) {
+            console.log('ChatGPT Prompt Helper: Found textarea, attaching listeners...');
+            this.attachToTextarea(textarea);
+        }
+
+        this.attachedTextareas.forEach(textarea => {
+            if (!document.contains(textarea)) {
+                console.log('ChatGPT Prompt Helper: Textarea removed from DOM, cleaning up...');
+                if (textarea.promptHelperCleanup) {
+                    textarea.promptHelperCleanup();
                 }
-            });
-        }, 250);
-
-        const observer = new MutationObserver(debouncedCheck);
-
-        // Observe more specific container if possible
-        const chatContainer = document.querySelector('#__next') || document.body;
-        observer.observe(chatContainer, {
-            childList: true,
-            subtree: true
+                this.attachedTextareas.delete(textarea);
+            }
         });
+    }
 
-        this.domObserver = observer;
+    async setupNewChatListener() {
+        const addNewChatButton = await this.waitForElement('a.hoverable div.min-w-0');
+
+        if (!addNewChatButton) {
+            console.error('ChatGPT Prompt Helper: ERROR - a.hoverable element not found after multiple attempts');
+            return;
+        }
+
+        addNewChatButton.addEventListener('click', () => {
+            console.log('ChatGPT Prompt Helper: New chat started, resetting conversation state');
+            setTimeout(() => this.attachTextareaListener(), 1000);
+        });
     }
 
     async loadPrompts() {
@@ -106,7 +116,6 @@ class ChatGPTPromptInjector {
 
         const keydownHandler = (e) => {
             if (e.key === 'Enter' && !e.shiftKey) {
-                // User is submitting input, mark as no longer first input
                 setTimeout(() => {
                     this.conversationState.isFirstInput = false;
                     console.log('ChatGPT Prompt Helper: Input submitted, marking as not first input');
@@ -114,6 +123,7 @@ class ChatGPTPromptInjector {
             }
         };
 
+        this.attachedTextareas.add(textarea);
         textarea.addEventListener('focus', focusHandler);
         textarea.addEventListener('keydown', keydownHandler);
 
@@ -164,14 +174,6 @@ class ChatGPTPromptInjector {
                 this.setCursorToEnd(pElement);
             });
         }
-    }
-
-    findTextareaAlternatives() {
-        const element = document.querySelector('#prompt-textarea');
-
-        return element && this.isVisibleTextInput(element)
-            ? element
-            : null;
     }
 
     isVisibleTextInput(element) {
