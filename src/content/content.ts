@@ -1,16 +1,20 @@
+import browser from 'webextension-polyfill';
+import { Prompt, ConversationState, CachedPrompts, ExtendedHTMLElement, StorageData } from '@shared/types';
+
 class ChatGPTPromptInjector {
+    private prompts: Prompt[] = [];
+    private conversationState: ConversationState = {
+        isFirstInput: true,
+        conversationId: null
+    };
+    private attachedTextareas: Set<ExtendedHTMLElement> = new Set();
+    private cachedRelevantPrompts: CachedPrompts = { first: [], subsequent: [], always: [] };
+
     constructor() {
-        this.prompts = [];
-        this.conversationState = {
-            isFirstInput: true,
-            conversationId: null
-        };
-        this.attachedTextareas = new Set();
-        this.cachedRelevantPrompts = { first: [], subsequent: [], always: [] };
         this.init();
     }
 
-    async init() {
+    private async init(): Promise<void> {
         console.log('ChatGPT Prompt Helper: Initializing...');
         await this.loadPrompts();
         await this.attachTextareaListener();
@@ -19,7 +23,11 @@ class ChatGPTPromptInjector {
         console.log('ChatGPT Prompt Helper: Initialization complete');
     }
 
-    async waitForElement(selector, maxAttempts = 5, interval = 250) {
+    private async waitForElement(
+        selector: string,
+        maxAttempts: number = 5,
+        interval: number = 250
+    ): Promise<Element | null> {
         for (let attempt = 1; attempt <= maxAttempts; attempt++) {
             const element = document.querySelector(selector);
             if (element) {
@@ -34,8 +42,8 @@ class ChatGPTPromptInjector {
         return null;
     }
 
-    async attachTextareaListener() {
-        let textarea = await this.waitForElement('#prompt-textarea');
+    private async attachTextareaListener(): Promise<void> {
+        const textarea = await this.waitForElement('#prompt-textarea') as ExtendedHTMLElement | null;
 
         if (!textarea) {
             console.error('ChatGPT Prompt Helper: ERROR - #prompt-textarea element not found after multiple attempts');
@@ -58,7 +66,7 @@ class ChatGPTPromptInjector {
         });
     }
 
-    async setupNewChatListener() {
+    private async setupNewChatListener(): Promise<void> {
         const addNewChatButton = await this.waitForElement('a.hoverable div.min-w-0');
 
         if (!addNewChatButton) {
@@ -72,9 +80,9 @@ class ChatGPTPromptInjector {
         });
     }
 
-    async loadPrompts() {
+    private async loadPrompts(): Promise<void> {
         try {
-            const result = await browser.storage.local.get(['prompts']);
+            const result = await browser.storage.local.get(['prompts']) as StorageData;
             this.prompts = result.prompts || [];
             this.updateCachedPrompts();
             console.log(this.prompts);
@@ -84,7 +92,7 @@ class ChatGPTPromptInjector {
         }
     }
 
-    updateCachedPrompts() {
+    private updateCachedPrompts(): void {
         this.cachedRelevantPrompts = {
             first: this.prompts.filter(p => p.injectionMode === 'first'),
             subsequent: this.prompts.filter(p => p.injectionMode === 'subsequent'),
@@ -92,7 +100,7 @@ class ChatGPTPromptInjector {
         };
     }
 
-    setupStorageListener() {
+    private setupStorageListener(): void {
         browser.storage.onChanged.addListener((changes, namespace) => {
             try {
                 if (namespace === 'local' && changes.prompts) {
@@ -105,16 +113,15 @@ class ChatGPTPromptInjector {
         });
     }
 
-
-    attachToTextarea(textarea) {
+    private attachToTextarea(textarea: ExtendedHTMLElement): void {
         console.log('ChatGPT Prompt Helper: Attached to textarea', textarea);
 
-        const focusHandler = () => {
+        const focusHandler = (): void => {
             console.log('ChatGPT Prompt Helper: Focus event triggered');
             this.checkAndInjectPrompts(textarea);
         };
 
-        const keydownHandler = (e) => {
+        const keydownHandler = (e: KeyboardEvent): void => {
             if (e.key === 'Enter' && !e.shiftKey) {
                 setTimeout(() => {
                     this.conversationState.isFirstInput = false;
@@ -127,14 +134,14 @@ class ChatGPTPromptInjector {
         textarea.addEventListener('focus', focusHandler);
         textarea.addEventListener('keydown', keydownHandler);
 
-        textarea.promptHelperCleanup = () => {
+        textarea.promptHelperCleanup = (): void => {
             console.log('trigger cleanup for textarea', textarea);
             textarea.removeEventListener('focus', focusHandler);
             textarea.removeEventListener('keydown', keydownHandler);
         };
     }
 
-    checkAndInjectPrompts(textarea) {
+    private checkAndInjectPrompts(textarea: HTMLElement): void {
         const pElement = textarea.querySelector('p');
         if (pElement) {
             const existingText = pElement.textContent || '';
@@ -144,8 +151,8 @@ class ChatGPTPromptInjector {
         }
     }
 
-    injectEnabledPrompts(textarea) {
-        const relevantPrompts = [
+    private injectEnabledPrompts(textarea: HTMLElement): void {
+        const relevantPrompts: Prompt[] = [
             ...this.cachedRelevantPrompts.always,
             ...(this.conversationState.isFirstInput
                 ? this.cachedRelevantPrompts.first
@@ -176,7 +183,7 @@ class ChatGPTPromptInjector {
         }
     }
 
-    isVisibleTextInput(element) {
+    private isVisibleTextInput(element: HTMLElement): boolean {
         const style = window.getComputedStyle(element);
         return style.display !== 'none' &&
                style.visibility !== 'hidden' &&
@@ -184,9 +191,11 @@ class ChatGPTPromptInjector {
                element.offsetWidth > 0;
     }
 
-    setCursorToEnd(element) {
+    private setCursorToEnd(element: HTMLElement): void {
         const range = document.createRange();
         const sel = window.getSelection();
+
+        if (!sel) return;
 
         range.selectNodeContents(element);
         range.collapse(false);
@@ -195,10 +204,6 @@ class ChatGPTPromptInjector {
 
         element.focus();
     }
-}
-
-if (typeof browser === 'undefined') {
-    window.browser = chrome;
 }
 
 console.log('ChatGPT Prompt Helper: Content script loaded');

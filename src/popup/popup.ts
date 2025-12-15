@@ -1,18 +1,22 @@
+import browser from 'webextension-polyfill';
+import { Prompt, InjectionMode, StorageData } from '@shared/types';
+
 class PromptManager {
+    private prompts: Prompt[] = [];
+
     constructor() {
-        this.prompts = [];
         this.init();
     }
 
-    async init() {
+    private async init(): Promise<void> {
         await this.loadPrompts();
         this.setupEventListeners();
         this.renderPrompts();
     }
 
-    async loadPrompts() {
+    private async loadPrompts(): Promise<void> {
         try {
-            const result = await browser.storage.local.get(['prompts']);
+            const result = await browser.storage.local.get(['prompts']) as StorageData;
             this.prompts = result.prompts || [];
         } catch (error) {
             console.error('Error loading prompts:', error);
@@ -20,7 +24,7 @@ class PromptManager {
         }
     }
 
-    async savePrompts() {
+    private async savePrompts(): Promise<void> {
         try {
             await browser.storage.local.set({ prompts: this.prompts });
         } catch (error) {
@@ -28,23 +32,30 @@ class PromptManager {
         }
     }
 
-    setupEventListeners() {
-        const saveButton = document.getElementById('saveButton');
-        const promptInput = document.getElementById('promptInput');
-        const promptList = document.getElementById('promptList');
+    private setupEventListeners(): void {
+        const saveButton = document.getElementById('saveButton') as HTMLButtonElement;
+        const promptInput = document.getElementById('promptInput') as HTMLTextAreaElement;
+        const promptList = document.getElementById('promptList') as HTMLDivElement;
+
+        if (!saveButton || !promptInput || !promptList) {
+            console.error('Required DOM elements not found');
+            return;
+        }
 
         saveButton.addEventListener('click', () => this.savePrompt());
-        promptInput.addEventListener('keydown', (e) => {
+        promptInput.addEventListener('keydown', (e: KeyboardEvent) => {
             if (e.ctrlKey && e.key === 'Enter') {
                 this.savePrompt();
             }
         });
 
         // Set up delegated event listeners once
-        promptList.addEventListener('change', async (e) => {
-            if (e.target.classList.contains('injection-mode-select')) {
+        promptList.addEventListener('change', async (e: Event) => {
+            const target = e.target as HTMLSelectElement;
+            if (target.classList.contains('injection-mode-select')) {
                 try {
-                    await this.updatePromptMode(e.target.dataset.id, e.target.value);
+                    const mode = target.value as InjectionMode;
+                    await this.updatePromptMode(target.dataset.id!, mode);
                 } catch (error) {
                     console.error('Failed to update prompt mode:', error);
                     alert('Failed to update prompt mode');
@@ -52,11 +63,12 @@ class PromptManager {
             }
         });
 
-        promptList.addEventListener('click', async (e) => {
-            if (e.target.classList.contains('delete-button')) {
+        promptList.addEventListener('click', async (e: Event) => {
+            const target = e.target as HTMLButtonElement;
+            if (target.classList.contains('delete-button')) {
                 if (confirm('Are you sure you want to delete this prompt?')) {
                     try {
-                        await this.deletePrompt(e.target.dataset.id);
+                        await this.deletePrompt(target.dataset.id!);
                     } catch (error) {
                         console.error('Failed to delete prompt:', error);
                         alert('Failed to delete prompt');
@@ -66,8 +78,8 @@ class PromptManager {
         });
     }
 
-    async savePrompt() {
-        const promptInput = document.getElementById('promptInput');
+    private async savePrompt(): Promise<void> {
+        const promptInput = document.getElementById('promptInput') as HTMLTextAreaElement;
         const promptText = promptInput.value.trim();
 
         const MAX_PROMPT_LENGTH = 10000;
@@ -88,10 +100,10 @@ class PromptManager {
             return;
         }
 
-        const newPrompt = {
+        const newPrompt: Prompt = {
             id: crypto.randomUUID(),
             text: promptText,
-            injectionMode: 'none', // 'none', 'first', 'subsequent', 'always'
+            injectionMode: 'none',
             createdAt: new Date().toISOString()
         };
 
@@ -101,13 +113,13 @@ class PromptManager {
         this.renderPrompts();
     }
 
-    async deletePrompt(id) {
+    private async deletePrompt(id: string): Promise<void> {
         this.prompts = this.prompts.filter(prompt => prompt.id !== id);
         await this.savePrompts();
         this.renderPrompts();
     }
 
-    async updatePromptMode(id, mode) {
+    private async updatePromptMode(id: string, mode: InjectionMode): Promise<void> {
         const prompt = this.prompts.find(p => p.id === id);
         if (prompt) {
             prompt.injectionMode = mode;
@@ -115,8 +127,13 @@ class PromptManager {
         }
     }
 
-    renderPrompts() {
-        const promptList = document.getElementById('promptList');
+    private renderPrompts(): void {
+        const promptList = document.getElementById('promptList') as HTMLDivElement;
+
+        if (!promptList) {
+            console.error('Prompt list element not found');
+            return;
+        }
 
         if (this.prompts.length === 0) {
             promptList.innerHTML = '<div class="no-prompts">No saved prompts yet</div>';
@@ -139,8 +156,8 @@ class PromptManager {
         `).join('');
     }
 
-    escapeHtml(text) {
-        const escapeMap = {
+    private escapeHtml(text: string): string {
+        const escapeMap: Record<string, string> = {
             '&': '&amp;',
             '<': '&lt;',
             '>': '&gt;',
