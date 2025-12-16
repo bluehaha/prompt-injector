@@ -47,3 +47,27 @@ export interface CachedPrompts {
 export interface ExtendedHTMLElement extends HTMLElement {
   promptHelperCleanup?: () => void;
 }
+
+/**
+ * Platform ID for supported AI platforms
+ */
+export type PlatformId = 'chatgpt' | 'gemini';
+
+/**
+ * Platform-specific DOM selectors
+ */
+export interface PlatformSelectors {
+  textarea: string[];           // Multiple selectors as fallbacks
+  newChatButton?: string;       // Optional: not all platforms have this
+}
+
+/**
+ * Platform configuration for multi-platform support
+ */
+export interface PlatformConfig {
+  id: PlatformId;
+  name: string;
+  displayName: string;
+  urlPatterns: string[];
+  selectors: PlatformSelectors;
+}

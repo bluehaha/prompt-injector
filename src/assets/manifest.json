@@ -1,23 +1,29 @@
 {
-  "manifest_version": 2,
-  "name": "ChatGPT Prompt Helper",
-  "version": "1.0",
-  "description": "Save and reuse prompts for ChatGPT with automatic insertion",
+  "manifest_version": 3,
+  "name": "AI Prompt Helper",
+  "version": "2.0.0",
+  "description": "Save and reuse prompts for ChatGPT, Gemini, and other AI platforms",
 
   "permissions": [
-    "storage",
-    "activeTab",
-    "https://openai.com/*"
+    "storage"
   ],
 
-  "browser_action": {
+  "host_permissions": [
+    "https://chatgpt.com/*",
+    "https://gemini.google.com/*"
+  ],
+
+  "action": {
     "default_popup": "popup.html",
-    "default_title": "ChatGPT Prompt Helper"
+    "default_title": "AI Prompt Helper"
   },
 
   "content_scripts": [
     {
-      "matches": ["https://chatgpt.com/*"],
+      "matches": [
+        "https://chatgpt.com/*",
+        "https://gemini.google.com/*"
+      ],
       "js": ["content.js"],
       "run_at": "document_end"
     }
